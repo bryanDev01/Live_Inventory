@@ -39,33 +39,17 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 				<div>
 					<p class="section-label">Inventario privado</p>
 					<h1 id="welcome-title">Bienvenido</h1>
-					<p class="day-caption">Tasas de referencia</p>
-					<div class="rate-strip" id="rate-strip"></div>
-					<p class="home-copy" id="rate-summary">Cargando las tasas.</p>
 				</div>
 				<button class="secondary-button" id="logout-button" type="button">Salir</button>
 			</header>
 
-			<section class="compare-panel" id="compare-panel" aria-labelledby="compare-title" hidden>
-				<div class="compare-head">
-					<p class="section-label">Comparar monedas</p>
-					<h2 id="compare-title">Diferencia en CUP</h2>
-					<p class="compare-note">Cuánto separa el valor en CUP de una unidad de cada moneda.</p>
+			<section class="rates-section" aria-labelledby="rates-title">
+				<div class="rates-head">
+					<p class="section-label">Tasas de referencia</p>
+					<h2 id="rates-title">CUP por 1 unidad</h2>
+					<p class="home-copy" id="rate-summary">Cargando las tasas.</p>
 				</div>
-				<div class="compare-body">
-					<div class="compare-controls">
-						<div class="field-group">
-							<label for="compare-a">Primera moneda</label>
-							<select id="compare-a"></select>
-						</div>
-						<p class="compare-versus">frente a</p>
-						<div class="field-group">
-							<label for="compare-b">Segunda moneda</label>
-							<select id="compare-b"></select>
-						</div>
-					</div>
-					<p class="compare-result" id="compare-result">Elige dos monedas con tasa.</p>
-				</div>
+				<div class="rate-grid" id="rate-grid"></div>
 			</section>
 
 			<section class="panel alerts-panel" id="alerts-panel" aria-labelledby="alerts-title" hidden>
@@ -82,48 +66,23 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 				<ul class="alert-list" id="alert-list"></ul>
 			</section>
 
-			<div class="content-grid">
-				<section class="panel" id="rate-panel" aria-labelledby="rate-title" hidden>
-					<p class="section-label">Tasas de referencia</p>
-					<h2 id="rate-title">CUP por 1 unidad</h2>
-					<p class="panel-copy" id="rate-status">Sin tasa registrada.</p>
+			<section class="panel mode-panel" id="mode-panel" aria-labelledby="mode-title" hidden>
+				<p class="section-label">Ganancia</p>
+				<h2 id="mode-title">Qué porcentaje ves primero</h2>
+				<p class="panel-copy">Los dos porcentajes se calculan siempre. Elige cuál quieres ver primero.</p>
 
-					<form id="rate-form" class="inline-form" novalidate>
-						<div class="field-group">
-							<label for="rate-currency">Moneda</label>
-							<select id="rate-currency" name="currency"></select>
-						</div>
-						<div class="field-group">
-							<label for="rate-value">Nueva tasa en CUP</label>
-							<input id="rate-value" name="rate" type="text" inputmode="decimal" placeholder="Ejemplo: 520.50" />
-						</div>
-						<button class="primary-button compact" type="submit">Guardar tasa</button>
-					</form>
-					<p class="form-error" id="rate-error" role="alert" hidden></p>
-					<p class="panel-note">
-						La tasa de referencia se actualiza desde el servidor. Queda registrada con su hora.
-						Nunca se cambia el precio de venta automáticamente.
-					</p>
-				</section>
-
-				<section class="panel" id="mode-panel" aria-labelledby="mode-title" hidden>
-					<p class="section-label">Ganancia</p>
-					<h2 id="mode-title">Qué porcentaje ves primero</h2>
-					<p class="panel-copy">Los dos porcentajes se calculan siempre. Elige cuál quieres ver primero.</p>
-
-					<form id="mode-form" class="mode-options">
-						<label class="mode-option">
-							<input type="radio" name="profitMode" value="margin" />
-							<span><strong>Ganancia sobre la venta</strong> (porcentaje del precio de venta)</span>
-						</label>
-						<label class="mode-option">
-							<input type="radio" name="profitMode" value="markup" />
-							<span><strong>Ganancia sobre la compra</strong> (porcentaje del precio de compra)</span>
-						</label>
-					</form>
-					<p class="form-error" id="mode-error" role="alert" hidden></p>
-				</section>
-			</div>
+				<form id="mode-form" class="mode-options">
+					<label class="mode-option">
+						<input type="radio" name="profitMode" value="margin" />
+						<span><strong>Ganancia sobre la venta</strong> (porcentaje del precio de venta)</span>
+					</label>
+					<label class="mode-option">
+						<input type="radio" name="profitMode" value="markup" />
+						<span><strong>Ganancia sobre la compra</strong> (porcentaje del precio de compra)</span>
+					</label>
+				</form>
+				<p class="form-error" id="mode-error" role="alert" hidden></p>
+			</section>
 
 			<section class="panel products-panel" aria-labelledby="products-title">
 				<div class="panel-heading">
@@ -256,8 +215,6 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 	</template>
 
 	<script>
-		import { rateDifference } from '../lib/money.ts';
-
 		const shell = document.querySelector<HTMLElement>('.app-shell');
 		const apiUrl = shell?.dataset.api ?? '';
 		const isAdmin = shell?.dataset.admin === '1';
@@ -270,20 +227,11 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 		const logoutButton = document.querySelector<HTMLButtonElement>('#logout-button');
 		const welcomeTitle = document.querySelector<HTMLElement>('#welcome-title');
 		const rateSummary = document.querySelector<HTMLElement>('#rate-summary');
-		const rateStatus = document.querySelector<HTMLElement>('#rate-status');
-		const rateStrip = document.querySelector<HTMLElement>('#rate-strip');
-		const comparePanel = document.querySelector<HTMLElement>('#compare-panel');
-		const compareA = document.querySelector<HTMLSelectElement>('#compare-a');
-		const compareB = document.querySelector<HTMLSelectElement>('#compare-b');
-		const compareResult = document.querySelector<HTMLElement>('#compare-result');
+		const rateGrid = document.querySelector<HTMLElement>('#rate-grid');
 		const alertsPanel = document.querySelector<HTMLElement>('#alerts-panel');
 		const alertList = document.querySelector<HTMLUListElement>('#alert-list');
 		const readAllButton = document.querySelector<HTMLButtonElement>('#read-all');
 		const enableNotifications = document.querySelector<HTMLButtonElement>('#enable-notifications');
-		const rateForm = document.querySelector<HTMLFormElement>('#rate-form');
-		const rateValue = document.querySelector<HTMLInputElement>('#rate-value');
-		const rateCurrency = document.querySelector<HTMLSelectElement>('#rate-currency');
-		const rateError = document.querySelector<HTMLElement>('#rate-error');
 		const modeForm = document.querySelector<HTMLFormElement>('#mode-form');
 		const modeError = document.querySelector<HTMLElement>('#mode-error');
 		const productForm = document.querySelector<HTMLFormElement>('#product-form');
@@ -322,6 +270,7 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 			cupEquivalent: string | null;
 			cupUnavailable: string | null;
 			rate: Rate | null;
+			saleRate?: Rate | null;
 			profitMargin: string | null;
 			profitMarkup: string | null;
 			profitCup: string | null;
@@ -349,7 +298,7 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 
 		function clearErrors() {
 			showError(loginError, '');
-			showError(rateError, '');
+			for (const refs of rateCards.values()) showError(refs.error, '');
 			showError(modeError, '');
 			showError(productError, '');
 			showError(importError, '');
@@ -492,57 +441,167 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 			return new Date(value).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' });
 		}
 
-		// Currencies that actually have a stored rate, so the comparison never offers a gap.
+		// Display order the owner confirmed: USD first, then EUR, then MLC.
+		// Any other configured currency keeps the order the server reports.
+		const RATE_DISPLAY_ORDER = ['USD', 'EUR', 'MLC'];
+
+		function orderedRateCodes(): string[] {
+			const known = RATE_DISPLAY_ORDER.filter((code) => rateCodes.includes(code));
+			const rest = rateCodes.filter((code) => !RATE_DISPLAY_ORDER.includes(code));
+			return [...known, ...rest];
+		}
+
+		// Currencies that actually have a stored rate.
 		function rateCodesWithValue(): string[] {
 			return rateCodes.filter((code) => currentRates[code]);
 		}
 
-		function buildRateItem(code: string, rate: Rate, primary: boolean): HTMLElement {
-			const item = document.createElement('div');
-			item.className = primary ? 'rate-item is-primary' : 'rate-item';
+		type RateCardRefs = {
+			card: HTMLElement;
+			value: HTMLElement;
+			unit: HTMLElement;
+			note: HTMLElement;
+			input: HTMLInputElement | null;
+			error: HTMLElement | null;
+		};
 
-			const label = document.createElement('span');
-			label.className = 'rate-code';
-			label.textContent = `1 ${code}`;
+		const rateCards = new Map<string, RateCardRefs>();
+		let rateGridSignature = '';
 
-			const value = document.createElement('span');
+		// One card per currency, so every rate owns its space and its own admin input.
+		function buildRateCard(code: string, primary: boolean): RateCardRefs {
+			const card = document.createElement('article');
+			card.className = primary ? 'rate-card is-primary' : 'rate-card';
+			card.dataset.currency = code;
+
+			const head = document.createElement('div');
+			head.className = 'rate-card-head';
+
+			const badge = document.createElement('span');
+			badge.className = 'rate-code';
+			badge.textContent = code;
+
+			const unit = document.createElement('span');
+			unit.className = 'rate-unit';
+			unit.textContent = `CUP por 1 ${code}`;
+
+			head.append(badge, unit);
+
+			const value = document.createElement('p');
 			value.className = 'rate-value';
-			value.textContent = `${rate.cupPerUnit} CUP`;
+			value.textContent = 'Sin tasa';
 
-			const note = document.createElement('span');
+			const note = document.createElement('p');
 			note.className = 'rate-note';
-			note.textContent = rate.source === 'manual'
-				? `registrada ${formatTime(rate.observedAt)}`
-				: `El Toque · ${formatTime(rate.observedAt)}`;
+			note.textContent = 'Todavía no hay una tasa registrada.';
 
-			item.append(label, value, note);
-			return item;
+			card.append(head, value, note);
+
+			let input: HTMLInputElement | null = null;
+			let error: HTMLElement | null = null;
+
+			// Recording a rate stays admin-only, and each card carries its own field.
+			if (isAdmin) {
+				const form = document.createElement('form');
+				form.className = 'rate-card-form';
+				form.noValidate = true;
+
+				const field = document.createElement('div');
+				field.className = 'rate-form-field';
+
+				const label = document.createElement('label');
+				label.htmlFor = `rate-${code}`;
+				label.textContent = 'Nueva tasa';
+
+				input = document.createElement('input');
+				input.id = `rate-${code}`;
+				input.type = 'text';
+				input.inputMode = 'decimal';
+				input.placeholder = 'Ejemplo: 520.50';
+				input.autocomplete = 'off';
+
+				field.append(label, input);
+
+				const submit = document.createElement('button');
+				submit.type = 'submit';
+				submit.className = 'primary-button compact';
+				submit.textContent = 'Guardar';
+
+				form.append(field, submit);
+
+				error = document.createElement('p');
+				error.className = 'form-error';
+				error.setAttribute('role', 'alert');
+				error.hidden = true;
+
+				const localInput = input;
+				const localError = error;
+				form.addEventListener('submit', (event) => {
+					event.preventDefault();
+					void saveRate(code, localInput, localError);
+				});
+
+				card.append(form, error);
+			}
+
+			return { card, value, unit, note, input, error };
+		}
+
+		async function saveRate(code: string, input: HTMLInputElement, errorBox: HTMLElement | null) {
+			showError(errorBox, '');
+			if (!session) return;
+
+			const value = input.value.trim();
+			if (!value) {
+				showError(errorBox, 'Escribe la tasa.');
+				return;
+			}
+
+			try {
+				await request('/rate', {
+					method: 'PUT',
+					body: JSON.stringify({ currency: code, cupPerUnit: value }),
+				}, session.token);
+				input.value = '';
+				await loadData();
+			} catch (error) {
+				showError(errorBox, error instanceof Error ? error.message : 'No se pudo guardar la tasa.');
+			}
 		}
 
 		function renderRates(rates: RateMap, codes: string[]) {
 			currentRates = rates;
 			rateCodes = codes;
+			if (!rateGrid) return;
 
-			if (rateStrip) {
-				rateStrip.textContent = '';
-				const available = codes.filter((code) => rates[code]);
-				if (available.length === 0) {
-					rateStrip.append(Object.assign(document.createElement('p'), {
-						className: 'rate-empty',
-						textContent: 'Sin tasa',
-					}));
+			const ordered = orderedRateCodes();
+			const signature = ordered.join(',');
+
+			// Rebuild only when the set of currencies changes, so a typed value is never lost.
+			if (signature !== rateGridSignature) {
+				rateGrid.textContent = '';
+				rateCards.clear();
+				for (const code of ordered) {
+					const refs = buildRateCard(code, code === 'USD');
+					rateCards.set(code, refs);
+					rateGrid.append(refs.card);
 				}
-				// USD leads the strip because it is the priority rate; the rest keep their order.
-				for (const code of available) {
-					const rate = rates[code];
-					if (rate) rateStrip.append(buildRateItem(code, rate, code === 'USD'));
-				}
+				rateGridSignature = signature;
+			}
+
+			for (const code of ordered) {
+				const refs = rateCards.get(code);
+				if (!refs) continue;
+				const rate = rates[code];
+				refs.unit.textContent = `CUP por 1 ${code}`;
+				refs.value.textContent = rate ? rate.cupPerUnit : 'Sin tasa';
+				refs.value.classList.toggle('is-missing', !rate);
+				refs.note.textContent = rate
+					? `${rate.source === 'manual' ? 'Registrada' : 'El Toque'} ${formatTime(rate.observedAt)}`
+					: 'Todavía no hay una tasa registrada.';
 			}
 
 			renderRateSummary();
-			renderRateStatus();
-			renderRateCurrencyOptions();
-			renderCompare();
 		}
 
 		function renderRateSummary() {
@@ -560,98 +619,7 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 				.filter((rate): rate is Rate => rate !== null)
 				.reduce((latest, rate) => (rate.observedAt > latest.observedAt ? rate : latest));
 
-			rateSummary.textContent = `Última actualización ${formatTime(newest.observedAt)}. Cambiar la tasa mueve el equivalente en CUP, nunca tu precio de venta.`;
-		}
-
-		// Admin copy: one line per rate currency, including the ones still missing.
-		function renderRateStatus() {
-			if (!rateStatus) return;
-			const parts = rateCodes.map((code) => {
-				const rate = currentRates[code];
-				return rate ? `${code}: ${rate.cupPerUnit} CUP` : `${code}: sin tasa`;
-			});
-			rateStatus.textContent = parts.length === 0
-				? 'Sin tasa registrada.'
-				: `${parts.join(' · ')}.`;
-		}
-
-		function renderRateCurrencyOptions() {
-			if (!rateCurrency) return;
-			const previous = rateCurrency.value;
-			rateCurrency.textContent = '';
-			for (const code of rateCodes) {
-				const option = document.createElement('option');
-				option.value = code;
-				option.textContent = code;
-				rateCurrency.append(option);
-			}
-			rateCurrency.value = rateCodes.includes(previous) ? previous : (rateCodes[0] ?? '');
-		}
-
-		function fillCompareSelect(select: HTMLSelectElement, codes: string[], preferred: string) {
-			const previous = select.value;
-			select.textContent = '';
-			for (const code of codes) {
-				const option = document.createElement('option');
-				option.value = code;
-				option.textContent = code;
-				select.append(option);
-			}
-			if (codes.includes(previous)) {
-				select.value = previous;
-				return;
-			}
-			select.value = codes.includes(preferred) ? preferred : codes[0];
-		}
-
-		function renderCompare() {
-			if (!comparePanel || !compareA || !compareB) return;
-			const available = rateCodesWithValue();
-			// Two currencies with a rate are the minimum for a real comparison.
-			comparePanel.hidden = available.length < 2;
-			if (available.length < 2) return;
-
-			fillCompareSelect(compareA, available, 'USD');
-			fillCompareSelect(compareB, available, 'EUR');
-			if (compareA.value === compareB.value) {
-				const other = available.find((code) => code !== compareA.value);
-				if (other) compareB.value = other;
-			}
-			updateCompare();
-		}
-
-		function updateCompare() {
-			if (!compareResult || !compareA || !compareB) return;
-			const first = compareA.value;
-			const second = compareB.value;
-			const rateA = currentRates[first];
-			const rateB = currentRates[second];
-
-			compareResult.classList.remove('is-negative');
-
-			if (!first || !second || !rateA || !rateB) {
-				compareResult.textContent = 'Elige dos monedas con tasa.';
-				return;
-			}
-			if (first === second) {
-				compareResult.textContent = 'Elige dos monedas distintas.';
-				return;
-			}
-
-			const { cupDifference, percent } = rateDifference(rateA.cupPerUnit, rateB.cupPerUnit);
-			const negative = cupDifference.startsWith('-');
-			const gap = negative ? cupDifference.slice(1) : cupDifference;
-			const both = `1 ${first} = ${rateA.cupPerUnit} CUP y 1 ${second} = ${rateB.cupPerUnit} CUP.`;
-
-			if (gap === '0.00' || percent === null) {
-				compareResult.textContent = `${both} Los dos valen lo mismo en CUP.`;
-				return;
-			}
-
-			const direction = negative ? 'menos' : 'más';
-			const share = percent.startsWith('-') ? percent.slice(1) : percent;
-			compareResult.textContent = `${both} Diferencia: ${gap} CUP. 1 ${first} vale ${share}% ${direction} que 1 ${second}.`;
-			compareResult.classList.toggle('is-negative', negative);
+			rateSummary.textContent = `Última actualización ${formatTime(newest.observedAt)}. Cambiar una tasa mueve el equivalente en CUP, nunca tu precio de venta.`;
 		}
 
 		type Alert = {
@@ -843,12 +811,23 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 				markup.classList.toggle("is-primary", profitMode === "markup");
 
 				const meta: string[] = [];
+				// A product bought in one currency and sold in another: both sides go through CUP,
+				// so the percentages come from the CUP values, never from a direct cross rate.
+				if (product.purchaseCurrency !== product.saleCurrency) {
+					meta.push(`Compra en ${product.purchaseCurrency} y venta en ${product.saleCurrency}: el porcentaje se calcula sobre el valor en CUP de cada lado.`);
+				}
 				if (product.cupUnavailable) meta.push(`Falta la tasa para ${product.purchaseCurrency}.`);
 				if (product.profitUnavailable) {
 					meta.push(`Falta la tasa para ${product.profitUnavailable.replace("no-rate-for-", "")}.`);
 				}
-				if (product.rate && session?.role === "admin") {
-					meta.push(`Tasa usada: ${product.rate.cupPerUnit} (${formatTime(product.rate.observedAt)}).`);
+				if (session?.role === "admin") {
+					if (product.rate) {
+						meta.push(`Tasa ${product.purchaseCurrency} ${product.rate.cupPerUnit} (${formatTime(product.rate.observedAt)}).`);
+					}
+					const saleRate = product.saleRate;
+					if (saleRate && product.saleCurrency !== product.purchaseCurrency) {
+						meta.push(`Tasa ${product.saleCurrency} ${saleRate.cupPerUnit} (${formatTime(saleRate.observedAt)}).`);
+					}
 				}
 				node.querySelector(".row-note")!.textContent = meta.join(" ");
 
@@ -1054,7 +1033,7 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 		function handleExpired(error: unknown) {
 			const message = error instanceof Error ? error.message : 'Error inesperado';
 			// Keep the failure visible at the top instead of leaving a permanent "Cargando".
-			if (rateStatus) rateStatus.textContent = `No se pudo cargar la tasa: ${message}`;
+			if (rateSummary) rateSummary.textContent = `No se pudo cargar la tasa: ${message}`;
 			if (!isAdmin) {
 				showError(productError, message);
 				return;
@@ -1146,35 +1125,6 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 		nextPage?.addEventListener('click', () => {
 			if (currentPage < totalPages) void loadData(currentPage + 1);
 		});
-
-		rateForm?.addEventListener('submit', async (event) => {
-			event.preventDefault();
-			clearErrors();
-			if (!session || !rateValue) return;
-
-			const currency = rateCurrency?.value ?? 'USD';
-			const value = rateValue.value.trim();
-			if (!value) {
-				showError(rateError, 'Escribe la tasa.');
-				return;
-			}
-
-			try {
-				const result = await request<{ currency: string; rate: Rate }>('/rate', {
-					method: 'PUT',
-					body: JSON.stringify({ currency, cupPerUnit: value }),
-				}, session?.token);
-				rateForm.reset();
-				await loadData();
-				// Keep the currency the admin just used after the reload refills the selector.
-				if (rateCurrency && rateCodes.includes(result.currency)) rateCurrency.value = result.currency;
-			} catch (error) {
-				showError(rateError, error instanceof Error ? error.message : 'No se pudo guardar la tasa.');
-			}
-		});
-
-		compareA?.addEventListener('change', updateCompare);
-		compareB?.addEventListener('change', updateCompare);
 
 		modeForm?.addEventListener('change', async (event) => {
 			clearErrors();
@@ -1481,13 +1431,6 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 			margin-bottom: 0;
 		}
 
-		.content-grid {
-			display: grid;
-			grid-template-columns: 1.15fr 0.85fr;
-			gap: 1.25rem;
-			margin-bottom: 1.25rem;
-		}
-
 		.inline-form {
 			display: grid;
 			grid-template-columns: 1fr auto;
@@ -1500,143 +1443,103 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 			margin-bottom: 0;
 		}
 
-		.day-caption {
-			margin: 0.9rem 0 0.1rem;
-			color: #3c4644;
-			font-size: 0.8125rem;
-			font-weight: 700;
-			letter-spacing: 0.06em;
-			text-transform: uppercase;
+		/* One card per currency. Each rate owns its block, so they never read as one line,
+		   and the figure stays large on both a phone and a wide screen. */
+		.rates-section {
+			margin-bottom: 2rem;
 		}
 
-		/* The rates read as one line of figures, not as a row of equal cards.
-		   USD is the priority rate, so it carries the larger figure. */
-		.rate-strip {
+		.rates-head {
+			margin-bottom: 1rem;
+		}
+
+		.rate-grid {
+			display: grid;
+			/* Column floor is deliberately wide so a phone always gets one card per row. */
+			grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+			gap: 1.25rem;
+		}
+
+		.rate-card {
 			display: flex;
-			flex-wrap: wrap;
-			align-items: baseline;
-			gap: 0.5rem 0;
-			margin: 0 0 0.5rem;
+			flex-direction: column;
+			gap: 0.3rem;
+			padding: 1.15rem 1.25rem 1.3rem;
+			background: var(--color-surface);
+			border: 1px solid var(--color-border);
+			border-radius: var(--radius-panel);
 		}
 
-		.rate-item {
+		.rate-card-head {
 			display: flex;
 			align-items: baseline;
-			gap: 0.45rem;
-			padding-inline: 0 1rem;
-			border-right: 1px solid var(--color-border);
-		}
-
-		.rate-item + .rate-item {
-			padding-left: 1rem;
-		}
-
-		.rate-item:last-child {
-			border-right: 0;
-			padding-right: 0;
+			justify-content: space-between;
+			gap: 0.75rem;
 		}
 
 		.rate-code {
+			color: var(--color-accent);
+			font-size: 1rem;
+			font-weight: 800;
+			letter-spacing: 0.14em;
+		}
+
+		.rate-unit {
 			color: var(--color-muted);
 			font-size: 0.75rem;
-			font-weight: 700;
-			letter-spacing: 0.04em;
-			white-space: nowrap;
+			text-align: right;
 		}
 
 		.rate-value {
+			margin: 0.3rem 0 0.2rem;
 			color: #151a19;
-			font-size: clamp(1.35rem, 2.4vw, 1.65rem);
+			font-size: clamp(2.1rem, 4.5vw, 3rem);
 			font-weight: 800;
-			letter-spacing: -0.02em;
+			letter-spacing: -0.03em;
 			line-height: 1;
 			font-variant-numeric: tabular-nums;
-			white-space: nowrap;
 		}
 
-		.rate-item.is-primary .rate-value {
-			font-size: clamp(2rem, 4vw, 2.75rem);
-			letter-spacing: -0.03em;
+		.rate-card.is-primary .rate-value {
+			font-size: clamp(2.4rem, 5.5vw, 3.5rem);
 		}
 
-		.rate-item.is-primary .rate-code {
-			align-self: center;
+		.rate-value.is-missing {
+			color: var(--color-muted);
+			font-size: clamp(1.35rem, 3vw, 1.75rem);
+			letter-spacing: -0.01em;
 		}
 
 		.rate-note {
-			color: var(--color-muted);
-			font-size: 0.75rem;
-			white-space: nowrap;
-		}
-
-		.rate-empty {
 			margin: 0;
-			color: #151a19;
-			font-size: clamp(2rem, 4vw, 2.75rem);
-			font-weight: 800;
-			letter-spacing: -0.03em;
-			line-height: 1;
-		}
-
-		.compare-panel {
-			display: grid;
-			grid-template-columns: minmax(11rem, auto) 1fr;
-			align-items: center;
-			gap: 0.75rem 2rem;
-			margin-bottom: 1.5rem;
-			padding-block: 1.1rem 1.2rem;
-			/* One border treatment, no shadow: this block separates instead of floating. */
-			border-top: 1px solid var(--color-border);
-			border-bottom: 1px solid var(--color-border);
-		}
-
-		.compare-panel[hidden] {
-			display: none;
-		}
-
-		.compare-head h2 {
-			margin-bottom: 0.25rem;
-			font-size: 1.35rem;
-			letter-spacing: -0.02em;
-		}
-
-		.compare-note {
-			margin-bottom: 0;
-			color: var(--color-muted);
-			font-size: 0.875rem;
-			max-width: 26ch;
-		}
-
-		.compare-controls {
-			display: flex;
-			align-items: end;
-			gap: 0.6rem;
-		}
-
-		.compare-controls .field-group {
-			margin-bottom: 0;
-			min-width: 6rem;
-		}
-
-		.compare-versus {
-			margin: 0 0 0.7rem;
 			color: var(--color-muted);
 			font-size: 0.8125rem;
 		}
 
-		.compare-result {
-			margin: 0.7rem 0 0;
-			font-weight: 600;
-			font-variant-numeric: tabular-nums;
-			line-height: 1.45;
+		.rate-card-form {
+			display: flex;
+			align-items: end;
+			gap: 0.6rem;
+			margin-top: 0.9rem;
+			padding-top: 0.9rem;
+			border-top: 1px solid var(--color-border);
 		}
 
-		.compare-result.is-negative {
-			color: #8c2f24;
+		.rate-form-field {
+			display: grid;
+			gap: 0.25rem;
+			flex: 1 1 auto;
+			min-width: 0;
 		}
 
-		#rate-form {
-			grid-template-columns: minmax(6rem, auto) 1fr auto;
+		.rate-form-field label {
+			color: var(--color-muted);
+			font-size: 0.8125rem;
+		}
+
+		.rate-form-field input {
+			width: 100%;
+			min-width: 0;
 		}
 
 		.panel-note {
@@ -2175,10 +2078,6 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 				flex-wrap: wrap;
 			}
 
-			.content-grid {
-				grid-template-columns: 1fr;
-			}
-
 			.product-form {
 				grid-template-columns: 1fr;
 			}
@@ -2212,13 +2111,17 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 				grid-template-columns: 1fr;
 			}
 
-			#rate-form,
-			.compare-panel {
-				grid-template-columns: 1fr;
+			/* The admin field and its button stack, so the card never squeezes. */
+			.rate-card-form {
+				flex-wrap: wrap;
 			}
 
-			.compare-controls {
-				flex-wrap: wrap;
+			.rate-form-field {
+				flex: 1 1 100%;
+			}
+
+			.rate-card-form .primary-button {
+				width: 100%;
 			}
 
 			.product-figures {

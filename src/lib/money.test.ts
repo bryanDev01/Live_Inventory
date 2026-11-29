@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cupEquivalent, formatRounded, parseDecimal, profitPercent, rateDifference } from "./money.ts";
+import { cupEquivalent, formatRounded, parseDecimal, profitPercent } from "./money.ts";
 
 test("parseDecimal rejects thousands separators and commas", () => {
   assert.throws(() => parseDecimal("1,5"));
@@ -40,14 +40,12 @@ test("equal purchase and sale give zero profit", () => {
   assert.equal(profitPercent("7.5", "7.50", "markup"), "0.00");
 });
 
-test("rateDifference reports the CUP gap and the percentage over the second rate", () => {
-  assert.deepEqual(rateDifference("590", "520"), { cupDifference: "70.00", percent: "13.46" });
-  assert.deepEqual(rateDifference("520", "590"), { cupDifference: "-70.00", percent: "-11.86" });
-  assert.deepEqual(rateDifference("520", "520"), { cupDifference: "0.00", percent: "0.00" });
-});
-
-test("rateDifference never divides by a zero rate", () => {
-  const result = rateDifference("520", "0");
-  assert.equal(result.cupDifference, "520.00");
-  assert.equal(result.percent, null);
+test("purchase and sale in different currencies both go through CUP", () => {
+  // 10 USD at 980 CUP and 12 EUR at 1040 CUP: the profit is the gap between both CUP values.
+  const purchaseCup = cupEquivalent("10", "980");
+  const saleCup = cupEquivalent("12", "1040");
+  assert.equal(purchaseCup, "9800.00");
+  assert.equal(saleCup, "12480.00");
+  assert.equal(profitPercent(purchaseCup, saleCup, "margin"), "21.47");
+  assert.equal(profitPercent(purchaseCup, saleCup, "markup"), "27.35");
 });
