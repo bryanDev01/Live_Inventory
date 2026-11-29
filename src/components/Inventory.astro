@@ -46,7 +46,7 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 			<section class="rates-section" aria-labelledby="rates-title">
 				<div class="rates-head">
 					<p class="section-label">Tasas de referencia</p>
-					<h2 id="rates-title">CUP por 1 unidad</h2>
+					<h2 id="rates-title">Cuánto vale cada moneda en CUP</h2>
 					<p class="home-copy" id="rate-summary">Cargando las tasas.</p>
 				</div>
 				<div class="rate-grid" id="rate-grid"></div>
@@ -193,6 +193,28 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 		</section>
 	</main>
 
+	<!-- Cloned for every rate currency. Living in the markup is what lets the scoped
+	     styles reach the card, which a node built with createElement never gets. -->
+	<template id="rate-card-template">
+		<article class="rate-card">
+			<p class="rate-equation">
+				<span class="rate-code"></span>
+				<span class="rate-equals">=</span>
+				<span class="rate-value"></span>
+				<span class="rate-unit">CUP</span>
+			</p>
+			<p class="rate-note"></p>
+			<form class="rate-card-form" novalidate>
+				<div class="rate-form-field">
+					<label>Nueva tasa</label>
+					<input type="text" inputmode="decimal" placeholder="Ejemplo: 520.50" autocomplete="off" />
+				</div>
+				<button class="primary-button compact" type="submit">Guardar</button>
+			</form>
+			<p class="form-error" role="alert" hidden></p>
+		</article>
+	</template>
+
 	<template id="product-template">
 		<tr class="product-row">
 			<td class="cell-name" data-label="Producto">
@@ -228,6 +250,7 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 		const welcomeTitle = document.querySelector<HTMLElement>('#welcome-title');
 		const rateSummary = document.querySelector<HTMLElement>('#rate-summary');
 		const rateGrid = document.querySelector<HTMLElement>('#rate-grid');
+		const rateTemplate = document.querySelector<HTMLTemplateElement>('#rate-card-template');
 		const alertsPanel = document.querySelector<HTMLElement>('#alerts-panel');
 		const alertList = document.querySelector<HTMLUListElement>('#alert-list');
 		const readAllButton = document.querySelector<HTMLButtonElement>('#read-all');
@@ -469,80 +492,42 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 		let rateGridSignature = '';
 
 		// One card per currency, so every rate owns its space and its own admin input.
-		function buildRateCard(code: string, primary: boolean): RateCardRefs {
-			const card = document.createElement('article');
-			card.className = primary ? 'rate-card is-primary' : 'rate-card';
+		// The node comes from the markup template so the scoped styles apply and the figure stays large.
+		function buildRateCard(code: string, primary: boolean): RateCardRefs | null {
+			const card = rateTemplate?.content.firstElementChild?.cloneNode(true) as HTMLElement | null;
+			if (!card) return null;
+
+			card.classList.toggle('is-primary', primary);
 			card.dataset.currency = code;
 
-			const head = document.createElement('div');
-			head.className = 'rate-card-head';
+			const codeLabel = card.querySelector<HTMLElement>('.rate-code');
+			const value = card.querySelector<HTMLElement>('.rate-value');
+			const unit = card.querySelector<HTMLElement>('.rate-unit');
+			const note = card.querySelector<HTMLElement>('.rate-note');
+			const form = card.querySelector<HTMLFormElement>('.rate-card-form');
+			const input = card.querySelector<HTMLInputElement>('input');
+			const error = card.querySelector<HTMLElement>('.form-error');
+			if (!codeLabel || !value || !unit || !note || !form || !input || !error) return null;
 
-			const badge = document.createElement('span');
-			badge.className = 'rate-code';
-			badge.textContent = code;
+			codeLabel.textContent = `1 ${code}`;
 
-			const unit = document.createElement('span');
-			unit.className = 'rate-unit';
-			unit.textContent = `CUP por 1 ${code}`;
+			const id = `rate-${code}`;
+			input.id = id;
+			input.name = id;
+			const label = card.querySelector<HTMLLabelElement>('label');
+			if (label) label.htmlFor = id;
 
-			head.append(badge, unit);
-
-			const value = document.createElement('p');
-			value.className = 'rate-value';
-			value.textContent = 'Sin tasa';
-
-			const note = document.createElement('p');
-			note.className = 'rate-note';
-			note.textContent = 'Todavía no hay una tasa registrada.';
-
-			card.append(head, value, note);
-
-			let input: HTMLInputElement | null = null;
-			let error: HTMLElement | null = null;
-
-			// Recording a rate stays admin-only, and each card carries its own field.
-			if (isAdmin) {
-				const form = document.createElement('form');
-				form.className = 'rate-card-form';
-				form.noValidate = true;
-
-				const field = document.createElement('div');
-				field.className = 'rate-form-field';
-
-				const label = document.createElement('label');
-				label.htmlFor = `rate-${code}`;
-				label.textContent = 'Nueva tasa';
-
-				input = document.createElement('input');
-				input.id = `rate-${code}`;
-				input.type = 'text';
-				input.inputMode = 'decimal';
-				input.placeholder = 'Ejemplo: 520.50';
-				input.autocomplete = 'off';
-
-				field.append(label, input);
-
-				const submit = document.createElement('button');
-				submit.type = 'submit';
-				submit.className = 'primary-button compact';
-				submit.textContent = 'Guardar';
-
-				form.append(field, submit);
-
-				error = document.createElement('p');
-				error.className = 'form-error';
-				error.setAttribute('role', 'alert');
-				error.hidden = true;
-
-				const localInput = input;
-				const localError = error;
-				form.addEventListener('submit', (event) => {
-					event.preventDefault();
-					void saveRate(code, localInput, localError);
-				});
-
-				card.append(form, error);
+			// Recording a rate stays admin-only; a reader never gets an input.
+			if (!isAdmin) {
+				form.remove();
+				error.remove();
+				return { card, value, unit, note, input: null, error: null };
 			}
+
+			form.addEventListener('submit', (event) => {
+				event.preventDefault();
+				void saveRate(code, input, error);
+			});
 
 			return { card, value, unit, note, input, error };
 		}
@@ -583,6 +568,7 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 				rateCards.clear();
 				for (const code of ordered) {
 					const refs = buildRateCard(code, code === 'USD');
+					if (!refs) continue;
 					rateCards.set(code, refs);
 					rateGrid.append(refs.card);
 				}
@@ -593,9 +579,9 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 				const refs = rateCards.get(code);
 				if (!refs) continue;
 				const rate = rates[code];
-				refs.unit.textContent = `CUP por 1 ${code}`;
 				refs.value.textContent = rate ? rate.cupPerUnit : 'Sin tasa';
 				refs.value.classList.toggle('is-missing', !rate);
+				refs.unit.textContent = rate ? 'CUP' : '';
 				refs.note.textContent = rate
 					? `${rate.source === 'manual' ? 'Registrada' : 'El Toque'} ${formatTime(rate.observedAt)}`
 					: 'Todavía no hay una tasa registrada.';
@@ -1463,51 +1449,60 @@ const apiUrl = import.meta.env.PUBLIC_API_URL ?? 'https://br-empty-heart-beae9nj
 		.rate-card {
 			display: flex;
 			flex-direction: column;
-			gap: 0.3rem;
+			gap: 0.45rem;
 			padding: 1.15rem 1.25rem 1.3rem;
 			background: var(--color-surface);
 			border: 1px solid var(--color-border);
 			border-radius: var(--radius-panel);
 		}
 
-		.rate-card-head {
+		/* One explicit line: 1 USD = 980.00 CUP. No abbreviations to decode. */
+		.rate-equation {
 			display: flex;
+			flex-wrap: wrap;
 			align-items: baseline;
-			justify-content: space-between;
-			gap: 0.75rem;
-		}
-
-		.rate-code {
-			color: var(--color-accent);
-			font-size: 1rem;
-			font-weight: 800;
-			letter-spacing: 0.14em;
-		}
-
-		.rate-unit {
-			color: var(--color-muted);
-			font-size: 0.75rem;
-			text-align: right;
-		}
-
-		.rate-value {
-			margin: 0.3rem 0 0.2rem;
-			color: #151a19;
-			font-size: clamp(2.1rem, 4.5vw, 3rem);
-			font-weight: 800;
-			letter-spacing: -0.03em;
+			gap: 0.3rem 0.45rem;
+			margin: 0;
 			line-height: 1;
 			font-variant-numeric: tabular-nums;
 		}
 
+		.rate-code {
+			color: #151a19;
+			font-size: clamp(1.15rem, 2.2vw, 1.4rem);
+			font-weight: 800;
+			letter-spacing: 0.01em;
+		}
+
+		.rate-equals {
+			color: var(--color-muted);
+			font-size: clamp(1.15rem, 2.2vw, 1.4rem);
+			font-weight: 700;
+		}
+
+		.rate-value {
+			color: #151a19;
+			font-size: clamp(2.2rem, 4.8vw, 3.2rem);
+			font-weight: 800;
+			letter-spacing: -0.03em;
+			line-height: 0.95;
+		}
+
 		.rate-card.is-primary .rate-value {
-			font-size: clamp(2.4rem, 5.5vw, 3.5rem);
+			font-size: clamp(2.6rem, 5.6vw, 3.7rem);
 		}
 
 		.rate-value.is-missing {
 			color: var(--color-muted);
 			font-size: clamp(1.35rem, 3vw, 1.75rem);
 			letter-spacing: -0.01em;
+		}
+
+		.rate-unit {
+			color: var(--color-muted);
+			font-size: clamp(1rem, 2vw, 1.2rem);
+			font-weight: 700;
+			letter-spacing: 0.04em;
 		}
 
 		.rate-note {
