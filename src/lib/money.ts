@@ -95,6 +95,18 @@ export function percentOf(purchase: Decimal, sale: Decimal, mode: ProfitMode): s
   return formatRounded({ n: 100n * difference, d: denominator }, 2);
 }
 
+// Two rates, both expressed as CUP per one unit of their currency.
+// Returns the signed CUP gap (a - b) and the percentage of a relative to b, so the sentence
+// "1 EUR vale 13.46% más que 1 USD" reads from the same exact numbers.
+export function rateDifference(rateA: string, rateB: string): { cupDifference: string; percent: string | null } {
+  const a = parseDecimal(rateA);
+  const b = parseDecimal(rateB);
+  return {
+    cupDifference: formatRounded(subtractDecimals(a, b), 2),
+    percent: percentOf(b, a, "markup"),
+  };
+}
+
 export function formatDecimal(value: Decimal): string {
   return formatRounded(value, 2);
 }
