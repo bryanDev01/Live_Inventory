@@ -81,6 +81,14 @@ const allowedCurrencies = (process.env.ALLOWED_CURRENCIES ?? "")
 // The reference rate is quoted in one currency. This is the rate's domain, not a product default.
 const REFERENCE_CURRENCY = "USD";
 
+// Every allowed currency except CUP has its own reference rate. CUP is the value the rates are
+// quoted in, so it never has one. USD leads because it is the priority rate (AGENTS.md B.7);
+// the rest keep the order the owner configured in ALLOWED_CURRENCIES.
+const rateCurrencies = [
+	REFERENCE_CURRENCY,
+	...allowedCurrencies.filter((code) => code !== REFERENCE_CURRENCY && code !== "CUP"),
+];
+
 const allowedOrigins = (process.env.APP_ORIGIN ?? "")
 	.split(",")
 	.map((origin) => origin.trim())
@@ -508,8 +516,23 @@ async function deleteProduct(headers: Record<string, string>, id: string): Promi
 }
 
 async function getRate(headers: Record<string, string>): Promise<Response> {
-	const rates = await latestRates([REFERENCE_CURRENCY]);
-	return json({ currency: REFERENCE_CURRENCY, rate: rates.get(REFERENCE_CURRENCY)?.display ?? null }, 200, headers);
+	const rates = await latestRates(rateCurrencies);
+	// One entry per rate currency, so the screen does not need to guess which ones exist.
+	const byCurrency: Record<string, Rate | null> = {};
+	for (const code of rateCurrencies) {
+		byCurrency[code] = rates.get(code)?.display ?? null;
+	}
+	return json(
+		{
+			// `currency` and `rate` keep describing the reference rate for older clients.
+			currency: REFERENCE_CURRENCY,
+			rate: byCurrency[REFERENCE_CURRENCY],
+			currencies: rateCurrencies,
+			rates: byCurrency,
+		},
+		200,
+		headers,
+	);
 }
 
 async function putRate(
@@ -521,21 +544,29 @@ async function putRate(
 	if (identity.role !== "admin") return json({ error: "Admin only" }, 403, headers);
 
 	const body = await readJson(request);
-	const cupPerUsd = requiredAmount(body, "cupPerUsd");
+
+	// The admin picks which currency is being recorded. USD stays the default for older clients.
+	const currency = body.currency === undefined ? REFERENCE_CURRENCY : requireCurrency(body, "currency");
+	if (!rateCurrencies.includes(currency)) {
+		throw new ValidationError("currency has no reference rate");
+	}
+
+	// cupPerUsd is the original field name; cupPerUnit says the same for any currency.
+	const value = requiredAmount(body, body.cupPerUnit === undefined ? "cupPerUsd" : "cupPerUnit");
 
 	// A repeated identical value must not add a history row.
 	const current = await queryRead<RateRow>(
 		`select currency, cup_per_unit, source, observed_at, fetched_at
 		 from exchange_rate where currency = $1
 		 order by observed_at desc, fetched_at desc limit 1`,
-		[REFERENCE_CURRENCY],
+		[currency],
 	);
 	const latest = current.rows[0];
-	const incoming = parseDecimal(cupPerUsd);
+	const incoming = parseDecimal(value);
 	if (latest) {
 		const stored = parseDecimal(String(latest.cup_per_unit));
 		if (decimalEquals(stored, incoming)) {
-			return json({ currency: REFERENCE_CURRENCY, rate: toRate(latest) }, 200, headers);
+			return json({ currency, rate: toRate(latest), alertsRaised: 0 }, 200, headers);
 		}
 	}
 
@@ -545,7 +576,7 @@ async function putRate(
 		 select $1, $2, 'manual', date_trunc('minute', now())
 		 on conflict (currency, source, observed_at) do nothing
 		 returning currency, cup_per_unit, source, observed_at, fetched_at`,
-		[REFERENCE_CURRENCY, cupPerUsd],
+		[currency, value],
 	);
 
 	if (!rows[0]) {
@@ -553,19 +584,20 @@ async function putRate(
 		const existingRow = await queryRead<RateRow>(
 			`select currency, cup_per_unit, source, observed_at, fetched_at
 			 from exchange_rate where currency = $1 order by observed_at desc, fetched_at desc limit 1`,
-			[REFERENCE_CURRENCY],
+			[currency],
 		);
 		const stored = existingRow.rows[0];
-		if (stored && decimalEquals(parseDecimal(String(stored.cup_per_unit)), parseDecimal(cupPerUsd))) {
-			return json({ currency: REFERENCE_CURRENCY, rate: toRate(stored) }, 200, headers);
+		if (stored && decimalEquals(parseDecimal(String(stored.cup_per_unit)), parseDecimal(value))) {
+			return json({ currency, rate: toRate(stored), alertsRaised: 0 }, 200, headers);
 		}
 		return json({ error: "A different rate was already recorded this minute" }, 409, headers);
 	}
 
 	const saved = rows[0];
 
-	// The new flow: alert only for the products that reached their own profit limit.
-	const raised = await raiseProductAlerts(String(saved.cup_per_unit));
+	// Only the USD rate raises product alerts. Whether another currency change notifies the group
+	// is still an open owner decision (AGENTS.md B.11 item 10), so nothing is assumed here.
+	const raised = currency === REFERENCE_CURRENCY ? await raiseProductAlerts(String(saved.cup_per_unit)) : [];
 	for (const item of raised) {
 		await sendRatePush({
 			title: "Revisa el precio de un producto",
@@ -574,7 +606,7 @@ async function putRate(
 	}
 
 	return json(
-		{ currency: REFERENCE_CURRENCY, rate: toRate(saved), alertsRaised: raised.length },
+		{ currency, rate: toRate(saved), alertsRaised: raised.length },
 		200,
 		headers,
 	);
